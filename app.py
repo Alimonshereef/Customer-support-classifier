@@ -1,122 +1,445 @@
-import csv
+# import csv
+# import time
+# import tiktoken
+# from ollama import chat
+
+# from tickets import tickets
+# from prompts import zero_shot_prompt,few_shot_prompt,cot_prompt
+
+# # Tokenizer
+
+# encoding = tiktoken.get_encoding("cl100k_base")
+
+# # Log File
+
+# logfile = "logsv3.csv"
+
+# # Create CSV Header
+
+# with open(logfile, "w", newline="", encoding="utf-8") as f:
+#     writer = csv.writer(f)
+
+#     writer.writerow([
+#         "ticket",
+#         "expected",
+#         "predicted",
+#         "input_tokens",
+#         "output_tokens",
+#         "response_time",
+#     ])
+
+# # Accuracy Counter
+
+# correct = 0
+
+# # Process Tickets
+
+# for ticket, expected in tickets:
+
+#     # Create Prompt
+
+#     prompt = cot_prompt.format(ticket=ticket)
+
+#     # Count Input Tokens
+
+#     input_tokens = len(encoding.encode(prompt))
+
+#     # Timer Start
+
+#     start_time = time.time()
+
+#     # Ollama Call
+
+#     response = chat(
+#         model="mistral:7b-instruct-q3_K_M",
+#         messages=[
+#             {
+#                 "role": "user",
+#                 "content": prompt
+#             }
+#         ]
+#     )
+
+#     # Timer End
+
+#     end = time.time()
+
+#     # Extract Output
+
+#     output_text = response["message"]["content"].strip()
+
+#     categories = ["Bug", "Feature Request", "Billing", "Other"]
+
+#     predicted_category = "Unknown"
+
+#     for category in categories:
+#         if category.lower() in output_text.lower():
+#             predicted_category = category
+#             break
+
+#     # Count Output Tokens
+
+#     output_tokens = len(encoding.encode(output_text))
+
+#     # Response Time
+
+#     response_time = round(end - start_time, 2)
+
+#     # Accuracy Check
+
+#     if predicted_category.lower() == expected.lower():
+#         correct += 1
+        
+#     # Print Results
+
+#     print("\n--------------------------")
+#     print("Ticket:", ticket)
+#     print("Expected:", expected)
+#     print("Predicted:", predicted_category)
+#     print("Input Tokens:", input_tokens)
+#     print("Output Tokens:", output_tokens)
+#     print("Response Time:", response_time, "sec")
+
+#     # Save to CSV
+
+#     with open(logfile, "a", newline="", encoding="utf-8") as f:
+#         writer = csv.writer(f)
+
+#         writer.writerow([
+#             ticket,
+#             expected,
+#             predicted_category,
+#             input_tokens,
+#             output_tokens,
+#             response_time
+#         ])
+
+# # Final Accuracy
+
+# accuracy = (correct / len(tickets)) * 100
+
+# print("\n==========================")
+# print("FINAL ACCURACY:", accuracy, "%")
+
+
 import time
+import pandas as pd
 import tiktoken
+
 from ollama import chat
 
 from tickets import tickets
-from prompts import zero_shot_prompt,few_shot_prompt,cot_prompt
+from prompts import prompts
 
-# Tokenizer
+# =========================
+# MODEL CONFIGURATION
+# =========================
+
+MODEL_ID = "mistral:7b-instruct-q3_K_M"
+
+# =========================
+# TOKENIZER
+# =========================
 
 encoding = tiktoken.get_encoding("cl100k_base")
 
-# Log File
+# =========================
+# CATEGORY PARSER
+# =========================
 
-logfile = "logsv3.csv"
+def parse_category(raw_output):
 
-# Create CSV Header
+    categories = [
+        "Bug",
+        "Feature Request",
+        "Billing",
+        "Other"
+    ]
 
-with open(logfile, "w", newline="", encoding="utf-8") as f:
-    writer = csv.writer(f)
+    cleaned = raw_output.strip()
 
-    writer.writerow([
-        "ticket",
-        "expected",
-        "predicted",
-        "input_tokens",
-        "output_tokens",
-        "response_time",
-    ])
+    # Special handling for CoT outputs
+    if "FINAL_CATEGORY:" in cleaned:
 
-# Accuracy Counter
+        cleaned = cleaned.split(
+            "FINAL_CATEGORY:"
+        )[-1].strip()
 
-correct = 0
+    # Extract valid category
+    for category in categories:
 
-# Process Tickets
+        if category.lower() in cleaned.lower():
+            return category
 
-for ticket, expected in tickets:
+    return "Unknown"
 
-    # Create Prompt
+# =========================
+# RESULTS STORAGE
+# =========================
 
-    prompt = cot_prompt.format(ticket=ticket)
+results = []
 
-    # Count Input Tokens
+print(
+    f"\n🚀 Starting Benchmark Using Model: "
+    f"{MODEL_ID}\n"
+)
 
-    input_tokens = len(encoding.encode(prompt))
+# =========================
+# MAIN EVALUATION LOOP
+# =========================
 
-    # Timer Start
+for ticket_text, ground_truth in tickets:
 
-    start_time = time.time()
+    print("\n===================================")
+    print("Processing Ticket:")
+    print(ticket_text)
+    print("===================================")
 
-    # Ollama Call
+    ticket_result = {
+        "ticket": ticket_text,
+        "ground_truth": ground_truth
+    }
 
-    response = chat(
-        model="mistral:7b-instruct-q3_K_M",
-        messages=[
-            {
-                "role": "user",
-                "content": prompt
-            }
-        ]
+    # =========================
+    # LOOP THROUGH PROMPTS
+    # =========================
+
+    for version_name, prompt_template in prompts.items():
+
+        # -------------------------
+        # CREATE FULL PROMPT
+        # -------------------------
+
+        system_prompt = prompt_template["system"]
+
+        user_prompt = prompt_template[
+            "user_template"
+        ].format(
+            ticket_text=ticket_text
+        )
+
+        full_prompt = (
+            system_prompt
+            + "\n\n"
+            + user_prompt
+        )
+
+        # -------------------------
+        # INPUT TOKENS
+        # -------------------------
+
+        input_tokens = len(
+            encoding.encode(full_prompt)
+        )
+
+        # -------------------------
+        # TIMER START
+        # -------------------------
+
+        start_time = time.time()
+
+        # -------------------------
+        # OLLAMA API CALL
+        # -------------------------
+
+        response = chat(
+            model=MODEL_ID,
+            messages=[
+                {
+                    "role": "user",
+                    "content": full_prompt
+                }
+            ]
+        )
+
+        # -------------------------
+        # TIMER END
+        # -------------------------
+
+        end_time = time.time()
+
+        # -------------------------
+        # RAW OUTPUT
+        # -------------------------
+
+        raw_output = response[
+            "message"
+        ]["content"]
+
+        # -------------------------
+        # PARSE CATEGORY
+        # -------------------------
+
+        predicted_category = parse_category(
+            raw_output
+        )
+
+        # -------------------------
+        # OUTPUT TOKENS
+        # -------------------------
+
+        output_tokens = len(
+            encoding.encode(raw_output)
+        )
+
+        # -------------------------
+        # RESPONSE TIME
+        # -------------------------
+
+        response_time = round(
+            end_time - start_time,
+            2
+        )
+
+        # -------------------------
+        # ACCURACY CHECK
+        # -------------------------
+
+        is_correct = (
+            predicted_category.lower()
+            ==
+            ground_truth.lower()
+        )
+
+        # -------------------------
+        # SAVE RESULTS
+        # -------------------------
+
+        ticket_result[
+            f"{version_name}_pred"
+        ] = predicted_category
+
+        ticket_result[
+            f"{version_name}_correct"
+        ] = is_correct
+
+        ticket_result[
+            f"{version_name}_input_tok"
+        ] = input_tokens
+
+        ticket_result[
+            f"{version_name}_output_tok"
+        ] = output_tokens
+
+        ticket_result[
+            f"{version_name}_response_time"
+        ] = response_time
+
+        # -------------------------
+        # PRINT RESULTS
+        # -------------------------
+
+        print("\n--------------------------")
+        print("Prompt Version:", version_name)
+        print("Expected:", ground_truth)
+        print("Predicted:", predicted_category)
+        print("Input Tokens:", input_tokens)
+        print("Output Tokens:", output_tokens)
+        print("Response Time:", response_time, "sec")
+
+    # Save ticket result
+    results.append(ticket_result)
+
+# =========================
+# CREATE DATAFRAME
+# =========================
+
+df = pd.DataFrame(results)
+
+# =========================
+# FINAL BENCHMARK REPORT
+# =========================
+
+print("\n===================================")
+print("📊 FINAL BENCHMARK REPORT")
+print("===================================")
+
+benchmark_summary = []
+
+for version_name in prompts.keys():
+
+    accuracy = (
+        df[f"{version_name}_correct"].mean()
+        * 100
     )
 
-    # Timer End
+    avg_input_tokens = (
+        df[f"{version_name}_input_tok"].mean()
+    )
 
-    end = time.time()
+    avg_output_tokens = (
+        df[f"{version_name}_output_tok"].mean()
+    )
 
-    # Extract Output
+    avg_response_time = (
+        df[f"{version_name}_response_time"].mean()
+    )
 
-    output_text = response["message"]["content"].strip()
+    benchmark_summary.append([
+        version_name,
+        round(accuracy, 2),
+        round(avg_input_tokens, 2),
+        round(avg_output_tokens, 2),
+        round(avg_response_time, 2)
+    ])
 
-    categories = ["Bug", "Feature Request", "Billing", "Other"]
+    print(f"\n📈 Prompt Version: {version_name}")
 
-    predicted_category = "Unknown"
+    print(f"Accuracy: {accuracy:.2f}%")
 
-    for category in categories:
-        if category.lower() in output_text.lower():
-            predicted_category = category
-            break
+    print(
+        f"Average Input Tokens: "
+        f"{avg_input_tokens:.2f}"
+    )
 
-    # Count Output Tokens
+    print(
+        f"Average Output Tokens: "
+        f"{avg_output_tokens:.2f}"
+    )
 
-    output_tokens = len(encoding.encode(output_text))
+    print(
+        f"Average Response Time: "
+        f"{avg_response_time:.2f} sec"
+    )
 
-    # Response Time
+# =========================
+# SAVE BENCHMARK CSV
+# =========================
 
-    response_time = round(end - start_time, 2)
+benchmark_df = pd.DataFrame(
+    benchmark_summary,
+    columns=[
+        "Prompt Version",
+        "Accuracy",
+        "Avg Input Tokens",
+        "Avg Output Tokens",
+        "Avg Response Time"
+    ]
+)
 
-    # Accuracy Check
+benchmark_df.to_csv(
+    "benchmark_results.csv",
+    index=False
+)
 
-    if predicted_category.lower() == expected.lower():
-        correct += 1
-        
-    # Print Results
+# =========================
+# DETAILED PREDICTIONS
+# =========================
 
-    print("\n--------------------------")
-    print("Ticket:", ticket)
-    print("Expected:", expected)
-    print("Predicted:", predicted_category)
-    print("Input Tokens:", input_tokens)
-    print("Output Tokens:", output_tokens)
-    print("Response Time:", response_time, "sec")
+print("\n===================================")
+print("📄 DETAILED PREDICTIONS")
+print("===================================")
 
-    # Save to CSV
+print(df[
+    [
+        "ticket",
+        "ground_truth",
+        "v1_zero_shot_pred",
+        "v2_few_shot_pred",
+        "v3_chain_of_thought_pred"
+    ]
+])
 
-    with open(logfile, "a", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
+print("\n✅ Benchmark Results Saved:")
+print("benchmark_results.csv")
 
-        writer.writerow([
-            ticket,
-            expected,
-            predicted_category,
-            input_tokens,
-            output_tokens,
-            response_time
-        ])
-
-# Final Accuracy
-
-accuracy = (correct / len(tickets)) * 100
-
-print("\n==========================")
-print("FINAL ACCURACY:", accuracy, "%")

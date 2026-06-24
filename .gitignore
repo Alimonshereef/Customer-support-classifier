@@ -1,7 +1,7 @@
-#  1. Ignore your specific local Python environment
-myenv/
-.venv/
 
-# 2. Ignore Python compilation files
+myenv/
 __pycache__/
 *.pyc
+benchmark_results.csv
+.env
+.vscode/
