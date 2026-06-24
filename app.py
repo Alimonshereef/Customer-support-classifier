@@ -4,7 +4,7 @@ import tiktoken
 from ollama import chat
 
 from tickets import tickets
-from prompts import zero_shot_prompt
+from prompts import zero_shot_prompt,few_shot_prompt,cot_prompt
 
 # Tokenizer
 
@@ -12,7 +12,7 @@ encoding = tiktoken.get_encoding("cl100k_base")
 
 # Log File
 
-logfile = "logs.csv"
+logfile = "logsv3.csv"
 
 # Create CSV Header
 
@@ -38,7 +38,7 @@ for ticket, expected in tickets:
 
     # Create Prompt
 
-    prompt = zero_shot_prompt.format(ticket=ticket)
+    prompt = cot_prompt.format(ticket=ticket)
 
     # Count Input Tokens
 
@@ -51,7 +51,7 @@ for ticket, expected in tickets:
     # Ollama Call
 
     response = chat(
-        model="phi3",
+        model="mistral:7b-instruct-q3_K_M",
         messages=[
             {
                 "role": "user",
@@ -68,6 +68,15 @@ for ticket, expected in tickets:
 
     output_text = response["message"]["content"].strip()
 
+    categories = ["Bug", "Feature Request", "Billing", "Other"]
+
+    predicted_category = "Unknown"
+
+    for category in categories:
+        if category.lower() in output_text.lower():
+            predicted_category = category
+            break
+
     # Count Output Tokens
 
     output_tokens = len(encoding.encode(output_text))
@@ -78,15 +87,15 @@ for ticket, expected in tickets:
 
     # Accuracy Check
 
-    if output_text.lower() == expected.lower():
+    if predicted_category.lower() == expected.lower():
         correct += 1
-
+        
     # Print Results
 
     print("\n--------------------------")
     print("Ticket:", ticket)
     print("Expected:", expected)
-    print("Predicted:", output_text)
+    print("Predicted:", predicted_category)
     print("Input Tokens:", input_tokens)
     print("Output Tokens:", output_tokens)
     print("Response Time:", response_time, "sec")
@@ -99,7 +108,7 @@ for ticket, expected in tickets:
         writer.writerow([
             ticket,
             expected,
-            output_text,
+            predicted_category,
             input_tokens,
             output_tokens,
             response_time

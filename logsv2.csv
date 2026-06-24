@@ -1,0 +1,25 @@
+ticket,expected,predicted,input_tokens,output_tokens,response_time
+The app crashes when I upload images,Bug,Bug,110,1,20.16
+Login button is not working,Bug,Bug,108,1,2.43
+Video player freezes sometimes,Bug,Bug,107,1,2.34
+Screen turns blank after update,Bug,Bug,108,1,2.47
+Notifications are not showing,Bug,Other,107,1,2.26
+Search feature stops responding,Bug,Bug,107,1,2.11
+Please add dark mode,Feature Request,Feature Request,107,2,2.3
+Can you support Malayalam language?,Feature Request,Feature Request,109,2,2.79
+Please add export to PDF,Feature Request,Feature Request,108,2,2.39
+Add fingerprint login support,Feature Request,Feature Request,107,2,2.4
+Please include offline mode,Feature Request,Feature Request,107,2,2.63
+Can you add voice commands?,Feature Request,Feature Request,108,2,2.6
+I was billed twice this month,Billing,Billing,109,1,2.59
+Refund not received yet,Billing,Bug,108,1,2.41
+Payment failed but money deducted,Billing,Bug.,108,2,2.97
+Unable to download payment receipt,Billing,"Unsure of the answer, please provide more information about the ticket or specify what kind of category you are looking for.",108,24,7.04
+Subscription renewal charged incorrectly,Billing,Bug.,107,2,2.75
+My refund is still pending,Billing,Billing,108,1,2.41
+How do I reset my password?,Other,Other,109,1,2.27
+Where can I update my profile?,Other,Other,109,1,2.37
+How can I contact support?,Other,Category: Other,108,3,2.66
+Where can I change my email?,Other,Other,109,1,2.32
+How do I enable notifications?,Other,Category: Feature Request,108,4,2.87
+What is the premium plan?,Other,Premium Plan,108,2,2.99
